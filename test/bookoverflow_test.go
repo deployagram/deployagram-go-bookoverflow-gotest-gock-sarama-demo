@@ -8,12 +8,15 @@ import (
 	"testing"
 
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-gock-sarama-demo/bookoverflow"
+	"github.com/IBM/sarama"
+	"github.com/deployagram/deployagram-go/gotest"
+	kafkasarama "github.com/deployagram/deployagram-go/kafka-sarama"
 	"github.com/stretchr/testify/require"
 )
 
 func TestBookOverflow(t *testing.T) {
 	t.Run("suggestionIsPublished", func(t *testing.T) {
-		
+		gotest.Setup(t, gotest.Config{Name: "BookOverflowTest"})
 		topic := givenUniqueTopic(t)
 		givenClassicBooksAnswers(t, refactoring)
 		server := givenBookOverflowIsRunning(t, topic)
@@ -25,7 +28,7 @@ func TestBookOverflow(t *testing.T) {
 	})
 
 	t.Run("rejectsARequestWithoutAnEmail", func(t *testing.T) {
-		
+		gotest.Setup(t, gotest.Config{Name: "BookOverflowTest"})
 		givenClassicBooksAnswers(t, refactoring)
 		server := givenBookOverflowIsRunning(t, givenUniqueTopic(t))
 
@@ -42,7 +45,9 @@ func givenBookOverflowIsRunning(t *testing.T, topic string) *httptest.Server {
 		Topic:           topic,
 		Registry:        schemaRegistry(),
 		ClassicBooksURL: classicBooksURL,
-		
+		WrapProducer: func(p sarama.SyncProducer) bookoverflow.MessageProducer {
+			return kafkasarama.NewProducer(p, gotest.Environment().Logger, "BookOverflow")
+		},
 	})
 	require.NoError(t, err)
 	t.Cleanup(app.Close)
@@ -55,7 +60,7 @@ func whenSuggestionIsRequested(t *testing.T, baseURL, email string) *http.Respon
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, baseURL+"/BookOverflow/suggestion?email="+email, nil)
 	require.NoError(t, err)
-	resp, err := testClient.Do(req)
+	resp, err := callAsAliceA(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp
