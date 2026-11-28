@@ -1,12 +1,16 @@
 package bookoverflow_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-gock-sarama-demo/bookoverflow"
 	"github.com/deployagram/deployagram-go-bookoverflow-gotest-gock-sarama-demo/internal/registry"
 	gocklib "github.com/h2non/gock"
+	"github.com/deployagram/deployagram-go/gotest"
+	gockrec "github.com/deployagram/deployagram-go/gock"
+	"github.com/stretchr/testify/require"
 )
 
 // topicBase is Deployagram's qualified name for the cross-org topic BookOverflow writes to.
@@ -36,7 +40,11 @@ func givenClassicBooksAnswers(t *testing.T, book bookoverflow.BookSuggestion) {
 	t.Helper()
 	gocklib.Intercept()
 	t.Cleanup(gocklib.Off)
-	gocklib.New(classicBooksURL).Get("/ClassicBooks/random").Persist().Reply(http.StatusOK).JSON(book)
+	body, err := json.Marshal(book)
+	require.NoError(t, err)
+	recorder := gockrec.NewRecorder(gotest.Environment().Logger, "BookOverflow")
+	recorder.Stub(http.MethodGet, classicBooksURL+"/ClassicBooks/random",
+		gockrec.Callee{Name: "ClassicBooks", Endpoint: "ClassicBooks/random"}, http.StatusOK, string(body))
 }
 
 func schemaRegistry() *registry.Client {
